@@ -1,4 +1,7 @@
 // Segments in proc->gdt.
+#ifndef XV6_PROC_H
+#define XV6_PROC_H
+
 #define NSEGS     7
 
 // Per-CPU state
@@ -96,3 +99,4 @@ struct proc {
 //   original data and bss
 //   fixed-size stack
 //   expandable heap
+#endif /* XV6_PROC_H */

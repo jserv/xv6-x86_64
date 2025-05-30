@@ -1,5 +1,7 @@
 // References: ACPI 5.0 Errata A
 // http://acpi.info/spec.htm
+#ifndef XV6_ACPI_H
+#define XV6_ACPI_H
 
 // 5.2.5.3
 #define SIG_RDSP "RSD PTR "
@@ -70,3 +72,4 @@ struct madt_ioapic {
 } __attribute__((__packed__));
   
 
+#endif /* XV6_ACPI_H */
