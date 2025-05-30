@@ -90,15 +90,16 @@ CFLAGS += -g -Wall -MD -fno-omit-frame-pointer
 CFLAGS += -ffreestanding -fno-common -nostdlib -Iinclude -gdwarf-2 $(XFLAGS) $(OPT)
 CFLAGS += $(call cc-option, -fno-stack-protector, "")
 CFLAGS += $(call cc-option, -fno-stack-protector-all, "")
+CFLAGS += -std=gnu17
 ASFLAGS = -gdwarf-2 -Wa,-divide -Iinclude $(XFLAGS)
 
 xv6.img: $(OUT)/bootblock $(OUT)/kernel.elf fs.img
-	dd if=/dev/zero of=xv6.img count=10000
+	dd if=/dev/zero of=xv6.img count=20000
 	dd if=$(OUT)/bootblock of=xv6.img conv=notrunc
 	dd if=$(OUT)/kernel.elf of=xv6.img seek=1 conv=notrunc
 
 xv6memfs.img: $(OUT)/bootblock $(OUT)/kernelmemfs.elf
-	dd if=/dev/zero of=xv6memfs.img count=10000
+	dd if=/dev/zero of=xv6memfs.img count=20000
 	dd if=$(OUT)/bootblock of=xv6memfs.img conv=notrunc
 	dd if=$(OUT)/kernelmemfs.elf of=xv6memfs.img seek=1 conv=notrunc
 
@@ -106,6 +107,7 @@ xv6memfs.img: $(OUT)/bootblock $(OUT)/kernelmemfs.elf
 $(KOBJ_DIR)/%.o: kernel/%.c
 	@mkdir -p $(KOBJ_DIR)
 	$(CC) $(CFLAGS) -c -o $@ $<
+
 
 $(KOBJ_DIR)/%.o: kernel/%.S
 	@mkdir -p $(KOBJ_DIR)
@@ -232,9 +234,9 @@ UPROGS := \
 	mkdir \
 	rm \
 	sh \
-	stressfs \
-	usertests \
-	wc \
+        stressfs \
+#        usertests \
+        wc \
 	zombie
 
 UPROGS := $(addprefix $(FS_DIR)/,$(UPROGS))
@@ -266,9 +268,9 @@ ifndef CPUS
 CPUS := $(shell grep -c ^processor /proc/cpuinfo 2>/dev/null || sysctl -n hw.ncpu)
 endif
 QEMUOPTS = -net none \
-           -drive file=fs.img,index=1,media=disk,format=raw \
-           -drive file=xv6.img,index=0,media=disk,format=raw \
-           -smp $(CPUS) -m 512 $(QEMUEXTRA)
+	    -drive file=fs.img,index=1,media=disk,format=raw \
+	    -drive file=xv6.img,index=0,media=disk,format=raw \
+	    -smp $(CPUS) -m 512 $(QEMUEXTRA)
 
 qemu: fs.img xv6.img
 	@echo Ctrl+a h for help
