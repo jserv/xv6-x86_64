@@ -1,4 +1,6 @@
 // x86 trap and interrupt constants.
+#ifndef XV6_TRAPS_H
+#define XV6_TRAPS_H
 
 // Processor-defined:
 #define T_DIVIDE         0      // divide error
@@ -36,3 +38,4 @@
 #define IRQ_ERROR       19
 #define IRQ_SPURIOUS    31
 
+#endif /* XV6_TRAPS_H */

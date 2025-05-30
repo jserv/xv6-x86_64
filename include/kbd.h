@@ -1,4 +1,6 @@
 // PC keyboard interface constants
+#ifndef XV6_KBD_H
+#define XV6_KBD_H
 
 #define KBSTATP         0x64    // kbd controller status port(I)
 #define KBS_DIB         0x01    // kbd data in buffer
@@ -110,3 +112,4 @@ static uchar ctlmap[256] =
   [0xD2] = KEY_INS,   [0xD3] = KEY_DEL
 };
 
+#endif /* XV6_KBD_H */

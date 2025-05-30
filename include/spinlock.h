@@ -1,4 +1,7 @@
 // Mutual exclusion lock.
+#ifndef XV6_SPINLOCK_H
+#define XV6_SPINLOCK_H
+
 struct spinlock {
   uint locked;       // Is the lock held?
   
@@ -9,3 +12,4 @@ struct spinlock {
                      // that locked the lock.
 };
 
+#endif /* XV6_SPINLOCK_H */

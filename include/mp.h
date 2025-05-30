@@ -1,4 +1,6 @@
 // See MultiProcessor Specification Version 1.[14]
+#ifndef XV6_MP_H
+#define XV6_MP_H
 
 struct mp {             // floating pointer
   uchar signature[4];           // "_MP_"
@@ -54,3 +56,4 @@ struct mpioapic {       // I/O APIC table entry
 
 //PAGEBREAK!
 // Blank page.
+#endif /* XV6_MP_H */

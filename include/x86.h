@@ -1,4 +1,6 @@
 // Routines to let C code use special x86 instructions.
+#ifndef XV6_X86_H
+#define XV6_X86_H
 
 static inline uchar
 inb(ushort port)
@@ -224,3 +226,4 @@ struct trapframe {
   ushort padding6;
 };
 #endif
+#endif /* XV6_X86_H */
