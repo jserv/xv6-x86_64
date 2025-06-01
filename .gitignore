@@ -11,3 +11,6 @@ mkfs
 .gdbinit*
 out
 .fs
+# CMake and Meson build directories
+build/
+builddir/
