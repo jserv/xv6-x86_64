@@ -33,3 +33,17 @@ The Makefile defaults to building the 64bit version of xv6.  Reset the X64
 environment variable to build the 32bit version.
 
 README.64bit contains notes about the 64bit port.
+
+Experimental CMake build
+-----------------------
+This repository now ships an example `CMakeLists.txt`.  Building with
+CMake is optional and mirrors the Makefile based build.  To try it out
+run::
+
+    mkdir build
+    cd build
+    cmake ..
+    make
+
+The output kernel and user binaries are placed in the `fs` and `out`
+directories just like the Makefile build.
