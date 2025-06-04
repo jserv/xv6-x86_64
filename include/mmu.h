@@ -1,5 +1,9 @@
-// This file contains definitions for the 
+#ifndef XV6_MMU_H
+#define XV6_MMU_H
+
+// This file contains definitions for the
 // x86 memory management unit (MMU).
+// For ARM64, it will need significant changes or a separate equivalent.
 
 // Eflags register
 #define FL_CF           0x00000001      // Carry Flag
@@ -237,4 +241,6 @@ struct gatedesc {
   (gate).off_31_16 = (uint)(off) >> 16;                  \
 }
 
-#endif
+#endif // __ASSEMBLER__
+
+#endif // XV6_MMU_H

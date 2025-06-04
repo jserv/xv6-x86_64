@@ -4,7 +4,7 @@
 #include "memlayout.h"
 #include "mmu.h"
 #include "proc.h"
-#include "x86.h"
+// #include "x86.h" // Now included via defs.h -> kernel/x86_64/x86_specific.h
 
 static void startothers(void);
 static void mpmain(void)  __attribute__((noreturn));
@@ -14,12 +14,28 @@ extern char end[]; // first address after kernel loaded from ELF file
 // Bootstrap processor starts running C code here.
 // Allocate a real stack and switch to it, first
 // doing some setup required for memory allocator to work.
+
+// Forward declare HAL init
+void hal_x86_init(void);
+
 int
 main(void)
 {
-  uartearlyinit();
+  uartearlyinit(); // Still arch-specific, pre-HAL
   kinit1(end, P2V(4*1024*1024)); // phys page allocator
-  kvmalloc();      // kernel page table
+  kvmalloc();      // kernel page table - part of x86_hal_mmu_init now conceptually
+
+  hal_x86_init();  // Initialize the x86 HAL
+  // Now hal->* functions can be used, though main.c itself might call arch funcs directly for now
+
+  // These initializations will eventually be driven by hal->init() or similar,
+  // or be part of individual HAL module initializations called from a generic kernel_init()
+  // which then calls hal->various_inits().
+  // For now, keep them here to ensure original boot sequence works.
+  if (hal->early_init) // Example of how HAL could be used, though not strictly needed if main is x86 specific
+      hal->early_init();
+
+
   if (acpiinit()) // try to use acpi for machine info
     mpinit();      // otherwise use bios MP tables
   lapicinit();
@@ -40,9 +56,10 @@ main(void)
   startothers();   // start other processors
   kinit2(P2V(4*1024*1024), P2V(PHYSTOP)); // must come after startothers()
   userinit();      // first user process
-  cpuidinit();
+  cpuidinit(); // x86 specific
+
   // Finish setting up this processor in mpmain.
-  mpmain();
+  mpmain(); // This is x86 specific, contains scheduler call
 }
 
 // Other CPUs jump here from entryother.S.

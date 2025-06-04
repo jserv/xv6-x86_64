@@ -3,7 +3,7 @@
 #include "types.h"
 #include "defs.h"
 #include "param.h"
-#include "x86.h"
+// #include "x86.h" // This should now be included via defs.h -> x86/x86_specific.h or arm64/arm64_specific.h
 #include "memlayout.h"
 #include "mmu.h"
 #include "proc.h"
@@ -70,6 +70,7 @@ release(struct spinlock *lk)
 }
 
 // Record the current call stack in pcs[] by following the %ebp chain.
+#ifndef AARCH64
 void
 getcallerpcs(void *v, uintp pcs[])
 {
@@ -96,6 +97,7 @@ getstackpcs(uintp *ebp, uintp pcs[])
   for(; i < 10; i++)
     pcs[i] = 0;
 }
+#endif // !AARCH64
 
 // Check whether this cpu is holding the lock.
 int
@@ -109,6 +111,7 @@ holding(struct spinlock *lock)
 // it takes two popcli to undo two pushcli.  Also, if interrupts
 // are off, then pushcli, popcli leaves them off.
 
+#ifndef AARCH64
 void
 pushcli(void)
 {
@@ -130,4 +133,5 @@ popcli(void)
   if(cpu->ncli == 0 && cpu->intena)
     sti();
 }
+#endif // !AARCH64
 

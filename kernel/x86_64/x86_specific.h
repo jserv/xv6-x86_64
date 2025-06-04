@@ -1,18 +1,22 @@
 // Routines to let C code use special x86 instructions.
-#ifndef XV6_X86_H
-#define XV6_X86_H
+#ifndef XV6_X86_SPECIFIC_H // Renamed header guard
+#define XV6_X86_SPECIFIC_H
+
+// This file is x86-specific. Do not include AARCH64 material here.
+
+#include "types.h" // For uintp, size_t, ushort, uint etc.
+#include "mmu.h"   // For struct gatedesc, segdesc
 
 static inline uchar
 inb(ushort port)
 {
   uchar data;
-
   asm volatile("in %1,%0" : "=a" (data) : "d" (port));
   return data;
 }
 
 static inline void
-insl(int port, void *addr, int cnt)
+insl(int port, void *addr, size_t cnt)
 {
   asm volatile("cld; rep insl" :
                "=D" (addr), "=c" (cnt) :
@@ -33,7 +37,7 @@ outw(ushort port, ushort data)
 }
 
 static inline void
-outsl(int port, const void *addr, int cnt)
+outsl(int port, const void *addr, size_t cnt)
 {
   asm volatile("cld; rep outsl" :
                "=S" (addr), "=c" (cnt) :
@@ -42,7 +46,7 @@ outsl(int port, const void *addr, int cnt)
 }
 
 static inline void
-stosb(void *addr, int data, int cnt)
+stosb(void *addr, int data, size_t cnt)
 {
   asm volatile("cld; rep stosb" :
                "=D" (addr), "=c" (cnt) :
@@ -51,7 +55,7 @@ stosb(void *addr, int data, int cnt)
 }
 
 static inline void
-stosl(void *addr, int data, int cnt)
+stosl(void *addr, int data, size_t cnt)
 {
   asm volatile("cld; rep stosl" :
                "=D" (addr), "=c" (cnt) :
@@ -59,13 +63,11 @@ stosl(void *addr, int data, int cnt)
                "memory", "cc");
 }
 
-struct segdesc;
-
+// struct segdesc is defined in mmu.h
 static inline void
-lgdt(struct segdesc *p, int size)
+lgdt(struct segdesc *p, size_t size)
 {
   volatile ushort pd[5];
-
   pd[0] = size-1;
   pd[1] = (uintp)p;
   pd[2] = (uintp)p >> 16;
@@ -76,13 +78,11 @@ lgdt(struct segdesc *p, int size)
   asm volatile("lgdt (%0)" : : "r" (pd));
 }
 
-struct gatedesc;
-
+// struct gatedesc is defined in mmu.h
 static inline void
-lidt(struct gatedesc *p, int size)
+lidt(struct gatedesc *p, size_t size)
 {
   volatile ushort pd[5];
-
   pd[0] = size-1;
   pd[1] = (uintp)p;
   pd[2] = (uintp)p >> 16;
@@ -135,8 +135,6 @@ static inline uint
 xchg(volatile uint *addr, uintp newval)
 {
   uint result;
-  
-  // The + in "+m" denotes a read-modify-write operand.
   asm volatile("lock; xchgl %0, %1" :
                "+m" (*addr), "=a" (result) :
                "1" ((uint)newval) :
@@ -158,72 +156,27 @@ lcr3(uintp val)
   asm volatile("mov %0,%%cr3" : : "r" (val));
 }
 
-//PAGEBREAK: 36
-// Layout of the trap frame built on the stack by the
-// hardware and by trapasm.S, and passed to trap().
+// Trapframe defined in mmu.h for x86 context
+// No, it's defined here. mmu.h contains segment/gate descriptors.
 #if X64
-// lie about some register names in 64bit mode to avoid
-// clunky ifdefs in proc.c and trap.c.
 struct trapframe {
-  uint64 eax;      // rax
-  uint64 rbx;
-  uint64 rcx;
-  uint64 rdx;
-  uint64 rbp;
-  uint64 rsi;
-  uint64 rdi;
-  uint64 r8;
-  uint64 r9;
-  uint64 r10;
-  uint64 r11;
-  uint64 r12;
-  uint64 r13;
-  uint64 r14;
-  uint64 r15;
-
-  uint64 trapno;
-  uint64 err;
-
-  uint64 eip;     // rip
-  uint64 cs;
-  uint64 eflags;  // rflags
-  uint64 esp;     // rsp
-  uint64 ds;      // ss
+  uint64 eax; uint64 rbx; uint64 rcx; uint64 rdx; uint64 rbp; uint64 rsi; uint64 rdi;
+  uint64 r8; uint64 r9; uint64 r10; uint64 r11; uint64 r12; uint64 r13; uint64 r14; uint64 r15;
+  uint64 trapno; uint64 err;
+  uint64 eip; uint64 cs; uint64 eflags; uint64 esp; uint64 ds;
 };
-#else
+#else // 32-bit x86
 struct trapframe {
-  // registers as pushed by pusha
-  uint edi;
-  uint esi;
-  uint ebp;
-  uint oesp;      // useless & ignored
-  uint ebx;
-  uint edx;
-  uint ecx;
-  uint eax;
-
-  // rest of trap frame
-  ushort gs;
-  ushort padding1;
-  ushort fs;
-  ushort padding2;
-  ushort es;
-  ushort padding3;
-  ushort ds;
-  ushort padding4;
+  uint edi; uint esi; uint ebp; uint oesp;
+  uint ebx; uint edx; uint ecx; uint eax;
+  ushort gs; ushort padding1;
+  ushort fs; ushort padding2;
+  ushort es; ushort padding3;
+  ushort ds; ushort padding4;
   uint trapno;
-
-  // below here defined by x86 hardware
-  uint err;
-  uint eip;
-  ushort cs;
-  ushort padding5;
-  uint eflags;
-
-  // below here only when crossing rings, such as from user to kernel
-  uint esp;
-  ushort ss;
-  ushort padding6;
+  uint err; uint eip; ushort cs; ushort padding5; uint eflags;
+  uint esp; ushort ss; ushort padding6;
 };
 #endif
-#endif /* XV6_X86_H */
+
+#endif /* XV6_X86_SPECIFIC_H */

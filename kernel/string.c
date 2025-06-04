@@ -1,9 +1,9 @@
 #include "types.h"
-#include "x86.h"
+#include "defs.h" // Should provide everything needed, including x86_specific.h contents for x86
 
 
 // Fill memory region with a byte value.
-void* memset(void *dst, int c, uint n)
+void* memset(void *dst, int c, size_t n)
 {
   if ((uintp)dst % 4 == 0 && n % 4 == 0) {
     c &= 0xFF;
@@ -15,7 +15,7 @@ void* memset(void *dst, int c, uint n)
 }
 
 // Compare two memory regions.
-int memcmp(const void *v1, const void *v2, uint n)
+int memcmp(const void *v1, const void *v2, size_t n)
 {
   const uchar *s1;
   const uchar *s2;
@@ -33,7 +33,7 @@ int memcmp(const void *v1, const void *v2, uint n)
 }
 
 // Copy memory regions, handling overlap safely.
-void* memmove(void *dst, const void *src, uint n)
+void* memmove(void *dst, const void *src, size_t n)
 {
   const char *s;
   char *d;
@@ -54,14 +54,17 @@ void* memmove(void *dst, const void *src, uint n)
 }
 
 // Simple wrapper for memmove to satisfy GCC.
-void* memcpy(void *dst, const void *src, uint n)
+void* memcpy(void *dst, const void *src, size_t n)
 {
   return memmove(dst, src, n);
 }
 
 // Compare strings up to n characters.
-int strncmp(const char *p, const char *q, uint n)
+int strncmp(const void *v1, const void *v2, size_t n) // Changed parameters to const void*
 {
+  const unsigned char *p = v1; // Cast to uchar internally
+  const unsigned char *q = v2; // Cast to uchar internally
+
   while (n > 0 && *p && *p == *q)
     n--, p++, q++;
   if (n == 0)
@@ -70,29 +73,29 @@ int strncmp(const char *p, const char *q, uint n)
 }
 
 // Copy string t to s with length limit.
-char* strncpy(char *s, const char *t, int n)
+char* strncpy(char *s, const char *t, size_t n)
 {
-  char *os;
-  
-  os = s;
-  while (n-- > 0 && (*s++ = *t++) != 0)
-    ;
-  while (n-- > 0)
-    *s++ = 0;
-  return os;
+  // Applying standard strncpy logic.
+  // The original 's' is returned.
+  size_t i;
+  for(i = 0; i < n && t[i] != '\0'; i++)
+    s[i] = t[i];
+  for( ; i < n; i++)
+    s[i] = '\0';
+  return s;
 }
 
 // Copy string and always NUL-terminate.
-char* safestrcpy(char *s, const char *t, int n)
+char* safestrcpy(char *s, const char *t, size_t n)
 {
   char *os;
 
   os = s;
-  if(n <= 0)
+  if(n == 0) // Changed to n == 0 for size_t
     return os;
-  while (--n > 0 && (*s++ = *t++) != 0)
+  while (--n > 0 && (*s++ = *t++) != 0) // n is size_t, --n is fine.
     ;
-  *s = 0;
+  *s = 0; // Ensures NUL-termination
   return os;
 }
 

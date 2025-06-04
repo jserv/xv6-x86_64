@@ -3,7 +3,7 @@
 #include "param.h"
 #include "memlayout.h"
 #include "mmu.h"
-#include "x86.h"
+// #include "x86.h" // This should now be included via defs.h -> x86/x86_specific.h
 #include "proc.h"
 #include "spinlock.h"
 
@@ -441,7 +441,7 @@ kill(int pid)
 void
 procdump(void)
 {
-  static char *states[] = {
+  static char *states[6] = { // Explicitly sized to 6 (UNUSED to ZOMBIE)
   [UNUSED]    = "unused",
   [EMBRYO]    = "embryo",
   [SLEEPING]  = "sleep ",

@@ -198,9 +198,10 @@ inituvm(pde_t *pgdir, char *init, uint sz)
 // Load a program segment into pgdir.  addr must be page-aligned
 // and the pages from addr to addr+sz must already be mapped.
 int
-loaduvm(pde_t *pgdir, char *addr, struct inode *ip, uint offset, uint sz)
+loaduvm(pde_t *pgdir, char *addr, struct inode *ip, uintp offset, uintp sz) // Changed offset, sz to uintp
 {
-  uint i, pa, n;
+  uintp i, pa; // Changed i to uintp
+  uint n;      // n for readi (chunk size) remains uint
   pte_t *pte;
 
   if((uintp) addr % PGSIZE != 0)
@@ -210,10 +211,16 @@ loaduvm(pde_t *pgdir, char *addr, struct inode *ip, uint offset, uint sz)
       panic("loaduvm: address should exist");
     pa = PTE_ADDR(*pte);
     if(sz - i < PGSIZE)
-      n = sz - i;
+      n = sz - i; // n will be < PGSIZE
     else
-      n = PGSIZE;
-    if(readi(ip, p2v(pa), offset+i, n) != n)
+      n = PGSIZE; // n is PGSIZE
+    // readi expects uint for offset and n.
+    // This implies a limitation for ARM64: ELF segments cannot have offsets
+    // or individual read chunks larger than 4GB until readi/FS layer is updated.
+    // This is acceptable for initial porting.
+    if(offset + i > 0xFFFFFFFF || n > 0xFFFFFFFF) // Basic check for overflow if uintp > uint
+        panic("loaduvm: offset or size too large for readi's uint parameters");
+    if(readi(ip, p2v(pa), (uint)(offset+i), n) != n)
       return -1;
   }
   return 0;

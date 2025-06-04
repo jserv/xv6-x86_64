@@ -260,8 +260,8 @@ backcmd(struct cmd *subcmd)
 //PAGEBREAK!
 // Parsing
 
-char whitespace[] = " \t\r\n\v";
-char symbols[] = "<|>&;()";
+char whitespace[6] = " \t\r\n\v"; // Size is 5 chars + null terminator
+char symbols[8] = "<|>&;()";    // Size is 7 chars + null terminator
 
 int
 gettoken(char **ps, char *es, char **q, char **eq)

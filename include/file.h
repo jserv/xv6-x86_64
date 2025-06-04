@@ -3,7 +3,7 @@
 
 struct file {
   enum { FD_NONE, FD_PIPE, FD_INODE } type;
-  int ref; // reference count
+  uint ref; // reference count
   char readable;
   char writable;
   struct pipe *pipe;
@@ -16,7 +16,7 @@ struct file {
 struct inode {
   uint dev;           // Device number
   uint inum;          // Inode number
-  int ref;            // Reference count
+  uint ref;            // Reference count
   int flags;          // I_BUSY, I_VALID
 
   short type;         // copy of disk inode
@@ -35,11 +35,11 @@ struct inode {
 // table mapping major device number to
 // device functions
 struct devsw {
-  int (*read)(struct inode*, char*, int);
-  int (*write)(struct inode*, char*, int);
+  int (*read)(struct inode*, char*, size_t);
+  int (*write)(struct inode*, char*, size_t);
 };
 
-extern struct devsw devsw[];
+extern struct devsw devsw[NDEV]; // NDEV is from param.h
 
 // major device numbers
 #define CONSOLE 1

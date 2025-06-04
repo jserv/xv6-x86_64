@@ -14,7 +14,7 @@
 #include "memlayout.h"
 #include "mmu.h"
 #include "proc.h"
-#include "x86.h"
+// #include "x86.h" // Should be included via defs.h
 
 static void consputc(int);
 
@@ -124,7 +124,7 @@ panic(char *s)
   cli();
   cons.locking = 0;
   cprintf("cpu%d: panic: ", cpu->id);
-  cprintf(s);
+  cprintf("%s", s); // Changed to cprintf("%s", s)
   cprintf("\n");
   getcallerpcs(&s, pcs);
   for(i=0; i<10; i++)
@@ -241,15 +241,15 @@ consoleintr(int (*getc)(void))
 }
 
 int
-consoleread(struct inode *ip, char *dst, int n)
+consoleread(struct inode *ip, char *dst, size_t n)
 {
-  uint target;
+  size_t target; // Changed target to size_t
   int c;
 
   iunlock(ip);
   target = n;
   acquire(&input.lock);
-  while(n > 0){
+  while(n > 0){ // n is size_t, condition is fine
     while(input.r == input.w){
       if(proc->killed){
         release(&input.lock);
@@ -268,20 +268,20 @@ consoleread(struct inode *ip, char *dst, int n)
       break;
     }
     *dst++ = c;
-    --n;
+    --n; // n is size_t, decrement is fine
     if(c == '\n')
       break;
   }
   release(&input.lock);
   ilock(ip);
 
-  return target - n;
+  return target - n; // Returns size_t, but function is int.
 }
 
 int
-consolewrite(struct inode *ip, char *buf, int n)
+consolewrite(struct inode *ip, char *buf, size_t n)
 {
-  int i;
+  size_t i; // Changed i to size_t
 
   iunlock(ip);
   acquire(&cons.lock);
@@ -290,7 +290,7 @@ consolewrite(struct inode *ip, char *buf, int n)
   release(&cons.lock);
   ilock(ip);
 
-  return n;
+  return n; // Returns size_t, but function is int.
 }
 
 void

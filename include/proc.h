@@ -35,10 +35,10 @@ extern int ncpu;
 // holding those two variables in the local cpu's struct cpu.
 // This is similar to how thread-local variables are implemented
 // in thread libraries such as Linux pthreads.
-#if X64
+#if defined(X64) || defined(AARCH64) // Use __thread for both x86-64 and AArch64
 extern __thread struct cpu *cpu;
 extern __thread struct proc *proc;
-#else
+#else // x86 32-bit specific using %gs
 extern struct cpu *cpu asm("%gs:0");       // &cpus[cpunum()]
 extern struct proc *proc asm("%gs:4");     // cpus[cpunum()].proc
 #endif

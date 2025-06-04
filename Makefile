@@ -1,307 +1,325 @@
-# Default make target
-.PHONY: all
-all: xv6.img fs.img
+# Top-level Makefile for xv6
 
-X64 = 1
+# Default architecture and variant:
+ARCH ?= x86_64
+VARIANT ?= common
 
-ifneq ("$(X64)","")
-BITS = 64
-XOBJS = vm64.o
-XFLAGS = -m64 -DX64 -mcmodel=kernel -mtls-direct-seg-refs -mno-red-zone
-LDFLAGS = -m elf_x86_64 -z nodefaultlib
+# Build directory structure
+BUILD_DIR := build/$(ARCH)-$(VARIANT)
+OUT := $(BUILD_DIR)/out
+KOBJ_DIR := $(BUILD_DIR)/.kobj
+UOBJ_DIR := $(BUILD_DIR)/.uobj
+FS_DIR := $(BUILD_DIR)/.fs
+
+# Ensure MKDIR_P is defined
+MKDIR_P = mkdir -p
+
+# Create build directories early.
+$(shell $(MKDIR_P) $(OUT) $(KOBJ_DIR) $(UOBJ_DIR) $(FS_DIR))
+
+# Include architecture-specific makefile first
+ARCH_MAKEFILE := arch/$(ARCH)/Makefile.$(VARIANT)
+ifneq ($(wildcard $(ARCH_MAKEFILE)),)
+-include $(ARCH_MAKEFILE)
 else
-XFLAGS = -m32
-LDFLAGS = -m elf_i386 -z nodefaultlib
+$(warning Arch-specific Makefile $(ARCH_MAKEFILE) not found!)
 endif
 
-# Turn off PIE which is no default on ubuntu
-XFLAGS += -fno-pie
-
-OUT = out
-
+# --- Default Toolchain (can be overridden by arch-specific Makefile) ---
+CROSS_COMPILE ?=
+CC := $(CROSS_COMPILE)gcc
+AS := $(CROSS_COMPILE)gas
+LD := $(CROSS_COMPILE)ld
+OBJCOPY := $(CROSS_COMPILE)objcopy
+OBJDUMP := $(CROSS_COMPILE)objdump
 HOST_CC ?= gcc
 
-# specify OPT to enable optimizations. improves performance, but may make
-# debugging more difficult
+# --- VPATH for source file lookup (still useful for other objects and user/ulib) ---
+VPATH := kernel:kernel/$(ARCH):user:ulib # Added user:ulib for VPATH for user programs
+
+# --- Common Flags (applied to all architectures) ---
 OPT ?= -O0
+COMMON_CFLAGS = -fno-pic -static -fno-builtin -fno-strict-aliasing -Wall -Werror \
+                -g -MD -MP -MF "$(@:.o=.d)" \
+                -fno-omit-frame-pointer \
+                -ffreestanding -fno-common -nostdlib -Iinclude -Ikernel/hal -Ikernel -gdwarf-2 \
+                $(call cc-option, -fno-stack-protector, "") \
+                $(call cc-option, -fno-stack-protector-all, "") \
+                -std=gnu17
+ifeq ($(ARCH),arm64)
+  COMMON_CFLAGS += -DAARCH64
+else ifeq ($(ARCH),x86_64)
+  COMMON_CFLAGS += -DX64
+endif
+COMMON_ASFLAGS = -gdwarf-2 -Iinclude -Ikernel -MD -MP -MF "$(@:.o=.d)"
 
-OBJS := \
-	bio.o \
-	console.o \
-	cpuid.o \
-	exec.o \
-	file.o \
-	fs.o \
-	ide.o \
-	ioapic.o \
-	kalloc.o \
-	kbd.o \
-	lapic.o \
-	log.o \
-	main.o \
-	mp.o \
-	acpi.o \
-	picirq.o \
-	pipe.o \
-	proc.o \
-	spinlock.o \
-	string.o \
-	swtch$(BITS).o \
-	syscall.o \
-	sysfile.o \
-	sysproc.o \
-	timer.o \
-	trapasm$(BITS).o \
-	trap.o \
-	uart.o \
-	vectors.o \
-	vm.o \
-	$(XOBJS)
 
-ifneq ("$(MEMFS)","")
-# build filesystem image in to kernel and use memory-ide-device
-# instead of mounting the filesystem on ide1
-OBJS := $(filter-out ide.o,$(OBJS)) memide.o
-FSIMAGE := fs.img
+# --- Compose final flags ---
+ARCH_CFLAGS ?=
+ARCH_ASFLAGS ?=
+ARCH_LDFLAGS ?=
+CFLAGS = $(COMMON_CFLAGS) $(ARCH_CFLAGS) $(OPT)
+ASFLAGS = $(COMMON_ASFLAGS) $(ARCH_ASFLAGS)
+LDFLAGS_BASE = $(ARCH_LDFLAGS)
+
+# --- Kernel Object Files (DEBUGGING - VERY REDUCED LIST) ---
+OBJS_COMMON_DEBUG := # syscall.o removed as it's now arch-specific (syscall_x86.o)
+OBJS_ARCH_SPECIFIC_DEBUG :=
+ifeq ($(ARCH),x86_64)
+  OBJS_ARCH_SPECIFIC_DEBUG += main.o syscall_x86.o entry64.o
+else ifeq ($(ARCH),arm64)
+  OBJS_ARCH_SPECIFIC_DEBUG += main_arm64.o # Add arm specific debug objects here
 endif
 
-KOBJ_DIR = .kobj
-OBJS := $(addprefix $(KOBJ_DIR)/,$(OBJS))
+DEBUG_KERNEL_OBJS = $(addprefix $(KOBJ_DIR)/, $(OBJS_COMMON_DEBUG) $(OBJS_ARCH_SPECIFIC_DEBUG))
 
-# Cross-compiling (e.g., on Mac OS X)
-CROSS_COMPILE ?=
+# Define HEADERS_KERNEL (basic set, can be expanded)
+HEADERS_KERNEL := $(wildcard include/*.h) $(wildcard kernel/hal/*.h) include/param.h Makefile $(ARCH_MAKEFILE)
+ifeq ($(ARCH),x86_64)
+  HEADERS_KERNEL += $(wildcard kernel/x86_64/*.h)
+else ifeq ($(ARCH),arm64)
+  HEADERS_KERNEL += $(wildcard kernel/arm64/*.h)
+endif
 
-# If the makefile can't find QEMU, specify its path here
-QEMU ?= qemu-system-x86_64
 
-CC = $(CROSS_COMPILE)gcc
-AS = $(CROSS_COMPILE)gas
-LD = $(CROSS_COMPILE)ld
-OBJCOPY = $(CROSS_COMPILE)objcopy
-OBJDUMP = $(CROSS_COMPILE)objdump
+# --- Phony Targets ---
+.PHONY: all kernel_elf clean qemu qemu-run qemu-gdb-run kernelmemfs.img
 
-# cc-option
-# Usage: OP_CFLAGS+=$(call cc-option, -falign-functions=0, -malign-functions=0)
-cc-option = $(shell if $(CC) $(1) -S -o /dev/null -xc /dev/null \
-	> /dev/null 2>&1; then echo "$(1)"; else echo "$(2)"; fi ;)
+# --- Default Target ---
+all: kernel_elf fs.img
+ifeq ($(ARCH),x86_64)
+    all: xv6.img
+endif
 
-CFLAGS = -fno-pic -static -fno-builtin -fno-strict-aliasing -Wall -Werror
-CFLAGS += -g -Wall -MD -fno-omit-frame-pointer
-CFLAGS += -ffreestanding -fno-common -nostdlib -Iinclude -gdwarf-2 $(XFLAGS) $(OPT)
-CFLAGS += $(call cc-option, -fno-stack-protector, "")
-CFLAGS += $(call cc-option, -fno-stack-protector-all, "")
-CFLAGS += -std=gnu17
-ASFLAGS = -gdwarf-2 -Wa,-divide -Iinclude $(XFLAGS)
+kernel_elf:
+ifeq ($(ARCH),arm64)
+	$(MAKE) $(OUT)/kernelarm.elf
+else
+	$(MAKE) $(OUT)/kernel.elf
+endif
 
-xv6.img: $(OUT)/bootblock $(OUT)/kernel.elf fs.img
-	dd if=/dev/zero of=xv6.img count=20000
-	dd if=$(OUT)/bootblock of=xv6.img conv=notrunc
-	dd if=$(OUT)/kernel.elf of=xv6.img seek=1 conv=notrunc
+# --- Explicit Kernel Compilation Rules for Debugged Objects ---
+# These rules are for files that are part of the DEBUG_KERNEL_OBJS set.
+# They explicitly state the source file path.
 
-xv6memfs.img: $(OUT)/bootblock $(OUT)/kernelmemfs.elf
-	dd if=/dev/zero of=xv6memfs.img count=20000
-	dd if=$(OUT)/bootblock of=xv6memfs.img conv=notrunc
-	dd if=$(OUT)/kernelmemfs.elf of=xv6memfs.img seek=1 conv=notrunc
+ifeq ($(ARCH),x86_64)
+$(KOBJ_DIR)/main.o: $(CURDIR)/kernel/x86_64/main.c $(HEADERS_KERNEL)
+	@$(MKDIR_P) $(@D)
+	@echo "Compiling Explicit x86_64 C $(CURDIR)/kernel/x86_64/main.c -> $@"
+	$(CC) $(CFLAGS) -c -o $@ $(CURDIR)/kernel/x86_64/main.c
+$(KOBJ_DIR)/syscall_x86.o: $(CURDIR)/kernel/x86_64/syscall_x86.c $(HEADERS_KERNEL)
+	@$(MKDIR_P) $(@D)
+	@echo "Compiling Explicit x86_64 C $(CURDIR)/kernel/x86_64/syscall_x86.c -> $@"
+	$(CC) $(CFLAGS) -c -o $@ $(CURDIR)/kernel/x86_64/syscall_x86.c
+$(KOBJ_DIR)/entry64.o: $(CURDIR)/kernel/x86_64/entry64.S $(HEADERS_KERNEL)
+	@$(MKDIR_P) $(@D)
+	@echo "Compiling Explicit x86_64 S $(CURDIR)/kernel/x86_64/entry64.S -> $@"
+	$(CC) $(ASFLAGS) -c -o $@ $(CURDIR)/kernel/x86_64/entry64.S
+else ifeq ($(ARCH),arm64)
+$(KOBJ_DIR)/main_arm64.o: $(CURDIR)/kernel/arm64/main_arm64.c $(HEADERS_KERNEL)
+	@$(MKDIR_P) $(@D)
+	@echo "Compiling Explicit arm64 C $(CURDIR)/kernel/arm64/main_arm64.c -> $@"
+	$(CC) $(CFLAGS) -c -o $@ $(CURDIR)/kernel/arm64/main_arm64.c
+# Add rules for other ARM64 debug objects if any
+endif
 
-# kernel object files
-$(KOBJ_DIR)/%.o: kernel/%.c
-	@mkdir -p $(KOBJ_DIR)
+# --- VPATH Kernel Compilation Rules for other common objects (if any in OBJS_COMMON_DEBUG) ---
+$(KOBJ_DIR)/%.o: %.c $(HEADERS_KERNEL)
+	@$(MKDIR_P) $(@D)
+	@echo "Compiling Common C (VPATH) $< -> $@"
 	$(CC) $(CFLAGS) -c -o $@ $<
-
-
-$(KOBJ_DIR)/%.o: kernel/%.S
-	@mkdir -p $(KOBJ_DIR)
+$(KOBJ_DIR)/%.o: %.S $(HEADERS_KERNEL)
+	@$(MKDIR_P) $(@D)
+	@echo "Compiling Common S (VPATH) $< -> $@"
 	$(CC) $(ASFLAGS) -c -o $@ $<
 
-UOBJ_DIR = .uobj
-# userspace object files
+# --- Kernel Linking Rules (DEBUGGING - uses DEBUG_KERNEL_OBJS) ---
+# x86 Kernel
+$(OUT)/kernel.elf: $(DEBUG_KERNEL_OBJS) $(KOBJ_DIR)/entryother.o $(KOBJ_DIR)/initcode.o kernel/kernel$(BITS).ld
+	@$(MKDIR_P) $(@D)
+	@echo "Linking x86 kernel: $@"
+	@echo "Objects: $^" # Will show all prerequisites including DEBUG_KERNEL_OBJS and others
+	# The order of objects for linking: entry point first, then others.
+	# DEBUG_KERNEL_OBJS already has $(KOBJ_DIR)/entry64.o for x86_64 if ARCH=x86_64
+	# We need to ensure entry$(BITS).o (which is entry64.o) is first.
+	$(LD) $(LDFLAGS_BASE) -T kernel/kernel$(BITS).ld -o $@ \
+		$(KOBJ_DIR)/entry$(BITS).o \
+		$(filter-out $(KOBJ_DIR)/entry$(BITS).o,$(DEBUG_KERNEL_OBJS)) \
+		-b binary $(KOBJ_DIR)/initcode.o $(KOBJ_DIR)/entryother.o
+	$(OBJDUMP) -S $@ > $(OUT)/kernel.asm
+	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $(OUT)/kernel.sym
+# ARM64 Kernel
+$(OUT)/kernelarm.elf: $(DEBUG_KERNEL_OBJS) kernel/kernelarm.ld
+	@$(MKDIR_P) $(@D)
+	@echo "Linking ARM64 kernel: $@"
+	@echo "Objects: $^"
+	$(LD) $(LDFLAGS_BASE) -o $@ $^
+	$(OBJDUMP) -S $@ > $(OUT)/kernelarm.asm
+	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $(OUT)/kernelarm.sym
 
-# FIXME: -O1 and -O2 result in larger user programs, which can not fit mkfs
-CFLAGS_user = $(filter-out -O1 -O2,$(CFLAGS)) -Os
-
-$(UOBJ_DIR)/%.o: user/%.c
-	@mkdir -p $(UOBJ_DIR)
-	$(CC) $(CFLAGS_user) -c -o $@ $<
-
-$(UOBJ_DIR)/%.o: ulib/%.c
-	@mkdir -p $(UOBJ_DIR)
-	$(CC) $(CFLAGS_user) -c -o $@ $<
-
-$(UOBJ_DIR)/%.o: ulib/%.S
-	@mkdir -p $(UOBJ_DIR)
-	$(CC) $(ASFLAGS) -c -o $@ $<
-
-# bootblock is optimized for space
-$(OUT)/bootblock: kernel/bootasm.S kernel/bootmain.c
-	@mkdir -p $(OUT)
-	$(CC) -fno-builtin -fno-pic -m32 -nostdinc -Iinclude -Os -o $(OUT)/bootmain.o -c kernel/bootmain.c
-	$(CC) -fno-builtin -fno-pic -m32 -nostdinc -Iinclude -o $(OUT)/bootasm.o -c kernel/bootasm.S
+# --- x86 Specific Boot/Auxiliary Files ---
+ifeq ($(filter x86_64 x86_32,$(ARCH)),$(ARCH))
+$(KOBJ_DIR)/bootmain.o: kernel/x86_64/bootmain.c $(HEADERS_KERNEL)
+	@$(MKDIR_P) $(@D)
+	@echo "Compiling x86 bootmain $< -> $@"
+	$(CC) $(CFLAGS) -m32 -Os -nostdinc -fno-builtin -fno-pic -c $< -o $@
+$(KOBJ_DIR)/bootasm.o: kernel/x86_64/bootasm.S $(HEADERS_KERNEL)
+	@$(MKDIR_P) $(@D)
+	@echo "Compiling x86 bootasm $< -> $@"
+	$(CC) $(ASFLAGS) -m32 -nostdinc -fno-builtin -fno-pic -c $< -o $@
+$(OUT)/bootblock: $(KOBJ_DIR)/bootasm.o $(KOBJ_DIR)/bootmain.o
+	@$(MKDIR_P) $(@D)
 	$(LD) -m elf_i386 -z nodefaultlib --omagic -e start -Ttext 0x7C00 \
-		-o $(OUT)/bootblock.o $(OUT)/bootasm.o $(OUT)/bootmain.o
+		-o $(OUT)/bootblock.o $(KOBJ_DIR)/bootasm.o $(KOBJ_DIR)/bootmain.o
 	$(OBJDUMP) -S $(OUT)/bootblock.o > $(OUT)/bootblock.asm
-	$(OBJCOPY) -S -O binary -j .text $(OUT)/bootblock.o $(OUT)/bootblock
-	tools/sign.pl $(OUT)/bootblock
+	$(OBJCOPY) -S -O binary -j .text $(OUT)/bootblock.o $@
+	tools/sign.pl $@
+$(KOBJ_DIR)/entryother.o: kernel/x86_64/entryother.S $(HEADERS_KERNEL)
+	@$(MKDIR_P) $(@D)
+	@echo "Compiling x86 entryother $< -> $@"
+	$(CC) $(CFLAGS) -fno-pic -nostdinc -I. -c $< -o $@
+INITCODE_S_PATH = kernel/x86_64/initcode$(BITS).S
+$(KOBJ_DIR)/initcode.o: $(INITCODE_S_PATH) $(HEADERS_KERNEL)
+	@$(MKDIR_P) $(@D)
+	@echo "Compiling x86 initcode $< -> $@"
+	$(CC) $(CFLAGS) -nostdinc -I. -c $< -o $@
+kernel/x86_64/vectors.S: tools/vectors$(BITS).pl
+	@$(MKDIR_P) kernel/x86_64
+	perl $< > $@
+# $(KOBJ_DIR)/vectors.o rule will use VPATH to find kernel/x86_64/vectors.S
+# It should be listed in OBJS_ARCH_SPECIFIC_KERNEL in arch/x86_64/Makefile.common
+xv6.img: $(OUT)/bootblock $(OUT)/kernel.elf fs.img
+	@$(MKDIR_P) $(@D)
+	dd if=/dev/zero of=$@ count=20000
+	dd if=$(OUT)/bootblock of=$@ conv=notrunc
+	dd if=$(OUT)/kernel.elf of=$@ seek=1 conv=notrunc
+kernelmemfs.img: $(OUT)/bootblock $(OUT)/kernel.elf
+	@$(MKDIR_P) $(@D)
+	dd if=/dev/zero of=$@ count=20000
+	dd if=$(OUT)/bootblock of=$@ conv=notrunc
+	dd if=$(OUT)/kernel.elf of=$@ seek=1 conv=notrunc
+else
+$(OUT)/bootblock kernel/x86_64/vectors.S $(KOBJ_DIR)/entryother.o $(KOBJ_DIR)/initcode.o xv6.img kernelmemfs.img:
+	@echo "Target $@ is x86-specific and not built for $(ARCH)."
+endif
 
-$(OUT)/entryother: kernel/entryother.S
-	@mkdir -p $(OUT)
-	$(CC) $(CFLAGS) -fno-pic -nostdinc -I. -o $(OUT)/entryother.o -c kernel/entryother.S
-	$(LD) $(LDFLAGS) --omagic -e start -Ttext 0x7000 -o $(OUT)/bootblockother.o $(OUT)/entryother.o
-	$(OBJCOPY) -S -O binary -j .text $(OUT)/bootblockother.o $(OUT)/entryother
-	$(OBJDUMP) -S $(OUT)/bootblockother.o > $(OUT)/entryother.asm
+# --- User Programs and ULIB ---
+ULIB_OBJS := ulib.o usys.o printf.o umalloc.o
+ULIB := $(addprefix $(UOBJ_DIR)/,$(ULIB_OBJS))
+CFLAGS_USER = $(filter-out -O1 -O2 -mcmodel=kernel -mtls-direct-seg-refs -mno-red-zone, $(CFLAGS)) -Os
 
-INITCODESRC = kernel/initcode$(BITS).S
-$(OUT)/initcode: $(INITCODESRC)
-	@mkdir -p $(OUT)
-	$(CC) $(CFLAGS) -nostdinc -I. -o $(OUT)/initcode.o -c $(INITCODESRC)
-	$(LD) $(LDFLAGS) --omagic -e start -Ttext 0 -o $(OUT)/initcode.out out/initcode.o
-	$(OBJCOPY) -S -O binary out/initcode.out $(OUT)/initcode
-	$(OBJDUMP) -S $(OUT)/initcode.o > $(OUT)/initcode.asm
+$(UOBJ_DIR)/%.o: %.c Makefile $(ARCH_MAKEFILE) $(wildcard include/*.h)
+	@$(MKDIR_P) $(@D)
+	@echo "Compiling User C ($<) -> $@"
+	$(CC) $(CFLAGS_USER) -c -o $@ $<
+$(UOBJ_DIR)/%.o: %.S Makefile $(ARCH_MAKEFILE) $(wildcard include/*.h)
+	@$(MKDIR_P) $(@D)
+	@echo "Compiling User S ($<) -> $@"
+	$(CC) $(ASFLAGS) -c -o $@ $<
 
-ENTRYCODE = $(KOBJ_DIR)/entry$(BITS).o
-LINKSCRIPT = kernel/kernel$(BITS).ld
-$(OUT)/kernel.elf: $(OBJS) $(ENTRYCODE) $(OUT)/entryother $(OUT)/initcode $(LINKSCRIPT) $(FSIMAGE)
-	$(LD) $(LDFLAGS) -T $(LINKSCRIPT) -o $(OUT)/kernel.elf \
-		$(ENTRYCODE) $(OBJS) \
-		-b binary $(OUT)/initcode $(OUT)/entryother $(FSIMAGE)
-	$(OBJDUMP) -S $(OUT)/kernel.elf > $(OUT)/kernel.asm
-	$(OBJDUMP) -t $(OUT)/kernel.elf | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $(OUT)/kernel.sym
-
-MKVECTORS = tools/vectors$(BITS).pl
-kernel/vectors.S: $(MKVECTORS)
-	perl $(MKVECTORS) > kernel/vectors.S
-
-ULIB := \
-	ulib.o \
-	usys.o \
-	printf.o \
-	umalloc.o
-
-ULIB := $(addprefix $(UOBJ_DIR)/,$(ULIB))
-
-FS_DIR = .fs
-
-LDFLAGS_user = $(LDFLAGS)
-
-# use simple contiguous section layout and do not use dynamic linking
-LDFLAGS_user += --omagic # same as "-N"
-
-# where program execution should begin
-LDFLAGS_user += --entry=main
-
-# location in memory where the program will be loaded
-LDFLAGS_user += --section-start=.text=0x0 # same of "-Ttext="
+LDFLAGS_USER = $(LDFLAGS_BASE) --entry=main --section-start=.text=0x0
+ifeq ($(filter x86_64 x86_32,$(ARCH)),$(ARCH))
+  LDFLAGS_USER += --omagic
+endif
+UPROGS_GENERAL := cat chmod echo forktest grep init kill ln ls mkdir rm sh stressfs wc zombie
+UPROGS := $(addprefix $(FS_DIR)/,$(UPROGS_GENERAL))
 
 $(FS_DIR)/%: $(UOBJ_DIR)/%.o $(ULIB)
-	@mkdir -p $(FS_DIR) $(OUT)
-	$(LD) $(LDFLAGS_user) -o $@ $^
-	$(OBJDUMP) -S $@ > $(OUT)/$*.asm
-	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $(OUT)/$*.sym
+	@$(MKDIR_P) $(@D) $(OUT)
+	$(LD) $(LDFLAGS_USER) -o $@ $^
+	$(OBJDUMP) -S $@ > $(OUT)/$(*F).asm
+	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $(OUT)/$(*F).sym
+$(FS_DIR)/forktest: $(UOBJ_DIR)/forktest.o $(UOBJ_DIR)/ulib.o $(UOBJ_DIR)/usys.o
+	@$(MKDIR_P) $(@D) $(OUT)
+	$(LD) $(LDFLAGS_USER) -o $@ $^
+	$(OBJDUMP) -S $@ > $(OUT)/forktest.asm
 
-$(FS_DIR)/forktest: $(UOBJ_DIR)/forktest.o $(ULIB)
-	@mkdir -p $(FS_DIR)
-	# forktest has less library code linked in - needs to be small
-	# in order to be able to max out the proc table.
-	$(LD) $(LDFLAGS_user) -o $(FS_DIR)/forktest \
-		$(UOBJ_DIR)/forktest.o \
-		$(UOBJ_DIR)/ulib.o \
-		$(UOBJ_DIR)/usys.o
-	$(OBJDUMP) -S $(FS_DIR)/forktest > $(OUT)/forktest.asm
-
-$(OUT)/mkfs: tools/mkfs.c include/fs.h
-	@mkdir -p $(OUT)
-	$(HOST_CC) -Werror -Wall -o $@ tools/mkfs.c
-
-out/opfs: tools/opfs.c tools/libfs.c
-	@mkdir -p $(OUT)
-	$(HOST_CC) -Werror -Wall -std=c99 -pedantic -o $@ $^
-
-# Prevent deletion of intermediate files, e.g. cat.o, after first build, so
-# that disk image changes after first build are persistent until clean.  More
-# details:
-# http://www.gnu.org/software/make/manual/html_node/Chained-Rules.html
-.PRECIOUS: $(UOBJ_DIR)/%.o
-
-UPROGS := \
-	cat \
-	chmod \
-	echo \
-	forktest \
-	grep \
-	init \
-	kill \
-	ln \
-	ls \
-	mkdir \
-	rm \
-	sh \
-        stressfs \
-#        usertests \
-        wc \
-	zombie
-
-UPROGS := $(addprefix $(FS_DIR)/,$(UPROGS))
-
+# --- Filesystem Image ---
 $(FS_DIR)/README: README
-	@mkdir -p $(FS_DIR)
-	cp -f README $(FS_DIR)/README
-
+	@$(MKDIR_P) $(FS_DIR)
+	cp -f $(CURDIR)/README $(FS_DIR)/README
+$(OUT)/mkfs: tools/mkfs.c include/fs.h include/types.h include/param.h
+	@$(MKDIR_P) $(@D)
+	$(HOST_CC) -Werror -Wall -Iinclude -o $@ tools/mkfs.c
 fs.img: $(OUT)/mkfs $(FS_DIR)/README $(UPROGS)
+	@$(MKDIR_P) $(@D)
 	$(OUT)/mkfs $@ $(filter-out $(OUT)/mkfs,$^)
 
--include */*.d
+# --- Misc ---
+cc-option = $(shell if $(CC) $(1) -S -o /dev/null -xc /dev/null > /dev/null 2>&1; then echo "$(1)"; else echo "$(2)"; fi ;)
+.PRECIOUS: $(UOBJ_DIR)/%.o $(KOBJ_DIR)/%.o
 
-clean: 
-	rm -rf $(OUT) $(FS_DIR) $(UOBJ_DIR) $(KOBJ_DIR)
-	rm -f kernel/vectors.S xv6.img xv6memfs.img fs.img .gdbinit
-
-# run in emulators
-
-# try to generate a unique GDB port
-GDBPORT = $(shell expr `id -u` % 5000 + 25000)
-# QEMU's gdb stub command line changed in 0.11
-QEMUGDB = $(shell if $(QEMU) -help | grep -q '^-gdb'; \
-	then echo "-gdb tcp::$(GDBPORT)"; \
-	else echo "-s -p $(GDBPORT)"; fi)
-
-# number of CPUs to emulate in QEMU
-ifndef CPUS
-CPUS := $(shell grep -c ^processor /proc/cpuinfo 2>/dev/null || sysctl -n hw.ncpu)
+# Dependency files
+DEP_KERNEL_OBJS_D = $(DEBUG_KERNEL_OBJS:.o=.d)
+ifeq ($(ARCH),x86_64)
+  DEP_KERNEL_OBJS_D += $(KOBJ_DIR)/entryother.o.d $(KOBJ_DIR)/initcode.o.d
 endif
-QEMUOPTS = -net none \
+ULIB_D = $(ULIB:.o=.d)
+UPROGS_OBJS = $(addprefix $(UOBJ_DIR)/, $(UPROGS_GENERAL:=.o))
+UPROGS_D = $(UPROGS_OBJS:.o=.d)
+-include $(DEP_KERNEL_OBJS_D) $(ULIB_D) $(UPROGS_D)
+
+
+# --- Clean ---
+clean:
+	rm -rf build kernel/x86_64/vectors.S xv6.img kernelmemfs.img fs.img .gdbinit* # Corrected path
+	@echo "Cleaned build directory and root artifacts."
+
+# --- QEMU ---
+QEMU_X86_64 ?= qemu-system-x86_64
+QEMU_ARM64 ?= qemu-system-aarch64
+ifeq ($(ARCH),arm64)
+  QEMU_CMD ?= $(QEMU_ARM64)
+  QEMUOPTS_ARCH ?= $(QEMU_OPTS)
+else
+  QEMU_CMD ?= $(QEMU_X86_64)
+  QEMUOPTS_ARCH ?= -net none \
 	    -drive file=fs.img,index=1,media=disk,format=raw \
 	    -drive file=xv6.img,index=0,media=disk,format=raw \
 	    -smp $(CPUS) -m 512 $(QEMUEXTRA)
+endif
+GDBPORT = $(shell expr `id -u` % 5000 + 25000)
+QEMUGDB = $(shell if $(QEMU_CMD) -help | grep -q '^-gdb'; \
+	then echo "-gdb tcp::$(GDBPORT)"; \
+	else echo "-s -p $(GDBPORT)"; fi)
+ifndef CPUS
+CPUS := $(shell grep -c ^processor /proc/cpuinfo 2>/dev/null || sysctl -n hw.ncpu || echo 1)
+endif
 
-qemu: fs.img xv6.img
+qemu: all
+	@echo "To run QEMU: make ARCH=$(ARCH) qemu-run"
+	@echo "To run QEMU with GDB: make ARCH=$(ARCH) qemu-gdb-run"
+qemu-run: all
+ifeq ($(ARCH),arm64)
+	$(QEMU_CMD) $(QEMUOPTS_ARCH)
+else
 	@echo Ctrl+a h for help
-	$(QEMU) -serial mon:stdio $(QEMUOPTS)
+	$(QEMU_CMD) -serial mon:stdio $(QEMUOPTS_ARCH)
+endif
+qemu-gdb-run: all
+ifeq ($(ARCH),arm64)
+	@echo "*** Now run 'gdb-multiarch -q -x tools/gdbinit.arm64'" 1>&2
+	$(QEMU_CMD) $(QEMUOPTS_ARCH) -S $(QEMUGDB)
+else
+	@echo "*** Now run 'gdb -q -x .gdbinit'." 1>&2
+	$(QEMU_CMD) -serial mon:stdio $(QEMUOPTS_ARCH) -S $(QEMUGDB)
+endif
 
-qemu-memfs: xv6memfs.img
-	@echo Ctrl+a h for help
-	$(QEMU) xv6memfs.img -smp $(CPUS)
-
-qemu-nox: fs.img xv6.img
-	@echo Ctrl+a h for help
-	$(QEMU) -nographic $(QEMUOPTS)
-
+# GDB init files
 .gdbinit: tools/gdbinit.tmpl
 	sed "s/localhost:1234/localhost:$(GDBPORT)/" < $^ > $@
-
-.gdbinit64: tools/gdbinit64.tmpl out/kernel.asm out/bootblock.asm
-	cat tools/gdbinit64.tmpl | sed "s/localhost:1234/localhost:$(GDBPORT)/" | sed "s/TO32/$(shell grep 'call\s*\*0x1c' out/bootblock.asm  | cut -f 1 -d: |sed -e 's/^\s*/\*0x/')/" | sed "s/TO64/$(shell grep 'ljmp' -A 1 out/kernel.asm  | grep 'ffffffff80' | cut -f 1 -d: | sed "s/ffffffff80/\*0x/")/" > $@
-
+.gdbinit64: tools/gdbinit64.tmpl $(OUT)/kernel.asm $(OUT)/bootblock.asm
+ifeq ($(ARCH),x86_64)
+	cat tools/gdbinit64.tmpl | sed "s/localhost:1234/localhost:$(GDBPORT)/" | sed "s/TO32/$(shell grep 'call\s*\*0x1c' $(OUT)/bootblock.asm  | cut -f 1 -d: |sed -e 's/^\s*/\*0x/')/" | sed "s/TO64/$(shell grep 'ljmp' -A 1 $(OUT)/kernel.asm  | grep 'ffffffff80' | cut -f 1 -d: | sed "s/ffffffff80/\*0x/")/" > $@
+else
+	@echo ".gdbinit64 is x86_64 specific" > /dev/null
+endif
 .gdbinit64-2: tools/gdbinit64-2.tmpl
+ifeq ($(ARCH),x86_64)
 	sed "s/localhost:1234/localhost:$(GDBPORT)/" < $^ > $@
-
-qemu-gdb: fs.img xv6.img .gdbinit
-	@echo "*** Now run 'gdb'." 1>&2
-	@echo Ctrl+a h for help
-	$(QEMU) -serial mon:stdio $(QEMUOPTS) -S $(QEMUGDB)
-
-qemu-nox-gdb: fs.img xv6.img .gdbinit .gdbinit64 .gdbinit64-2
-	@echo "*** Now run 'gdb'." 1>&2
-	@echo Ctrl+a h for help
-	$(QEMU) -nographic $(QEMUOPTS) -S $(QEMUGDB)
+else
+	@echo ".gdbinit64-2 is x86_64 specific" > /dev/null
+endif
 
 .DEFAULT:
 	@echo "No rule to make target $@"

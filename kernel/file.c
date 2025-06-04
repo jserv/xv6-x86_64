@@ -93,7 +93,7 @@ filestat(struct file *f, struct stat *st)
 
 // Read from file f.
 int
-fileread(struct file *f, char *addr, int n)
+fileread(struct file *f, char *addr, size_t n)
 {
   int r;
 
@@ -114,7 +114,7 @@ fileread(struct file *f, char *addr, int n)
 //PAGEBREAK!
 // Write to file f.
 int
-filewrite(struct file *f, char *addr, int n)
+filewrite(struct file *f, char *addr, size_t n)
 {
   int r;
 
@@ -129,16 +129,21 @@ filewrite(struct file *f, char *addr, int n)
     // and 2 blocks of slop for non-aligned writes.
     // this really belongs lower down, since writei()
     // might be writing a device like the console.
+    // Ensure max is compatible with size_t if n is large, though LOGSIZE constraints likely keep it within int range.
+    // For now, direct usage of n (size_t) in loop condition and with i (int) needs care.
+    // Let's assume n will fit in int for n1, or that readi/writei can handle larger sizes if needed.
+    // However, the loop counter `i` and `n1` should ideally also be size_t if `n` can be very large.
+    // For this iteration, only changing signature and direct uses of `n`.
     int max = ((LOGSIZE-1-1-2) / 2) * 512;
-    int i = 0;
+    size_t i = 0; // Changed i to size_t
     while(i < n){
-      int n1 = n - i;
+      size_t n1 = n - i; // Changed n1 to size_t
       if(n1 > max)
-        n1 = max;
+        n1 = max; // n1 correctly compared with int max
 
       begin_op();
       ilock(f->ip);
-      if ((r = writei(f->ip, addr + i, f->off, n1)) > 0)
+      if ((r = writei(f->ip, addr + i, f->off, (uint)n1)) > 0) // writei expects uint for size
         f->off += r;
       iunlock(f->ip);
       end_op();

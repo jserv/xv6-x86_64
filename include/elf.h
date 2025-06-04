@@ -24,7 +24,7 @@ struct elfhdr {
 };
 
 // Program section header
-#if X64
+#if defined(X64) || defined(AARCH64) // Use 64-bit ELF header for X64 and AARCH64
 struct proghdr {
   uint32 type;
   uint32 flags;

@@ -100,14 +100,25 @@ arguintp(int n, uintp *ip)
 // to a block of memory of size n bytes.  Check that the pointer
 // lies within the process address space.
 int
-argptr(int n, char **pp, int size)
+argptr(int n, char **pp, size_t size)
 {
   uintp i;
 
   if(arguintp(n, &i) < 0)
     return -1;
-  if(i >= proc->sz || i+size > proc->sz)
+  // proc->sz is uintp (effectively size_t).
+  // i is uintp. size is size_t.
+  // The checks i >= proc->sz and i+size > proc->sz are correct.
+  // Need to be careful about i+size overflowing if proc->sz is close to max uintp.
+  // However, this is a general concern with address arithmetic.
+  // Given typical memory sizes in xv6, direct overflow of i+size is less likely
+  // than i simply being out of bounds or i+size exceeding proc->sz.
+  if(size == 0) { // Added check for size == 0 to prevent i + 0 > proc->sz issues if i == proc->sz
+    if (i > proc->sz) // if i == proc->sz and size is 0, it's technically valid (pointer to end)
+        return -1;
+  } else if(i >= proc->sz || i + size > proc->sz || i + size < i) { // Added i + size < i to check for overflow
     return -1;
+  }
   *pp = (char*)i;
   return 0;
 }
@@ -148,7 +159,7 @@ extern int sys_write(void);
 extern int sys_uptime(void);
 extern int sys_chmod(void);
 
-static int (*syscalls[])(void) = {
+static int (*syscalls[SYS_MAXCALL])(void) = {
 [SYS_fork]    = sys_fork,
 [SYS_exit]    = sys_exit,
 [SYS_wait]    = sys_wait,

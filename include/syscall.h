@@ -23,4 +23,5 @@
 #define SYS_mkdir  20
 #define SYS_close  21
 #define SYS_chmod  22
+#define SYS_MAXCALL 23 // Number of syscalls + 1 (for array sizing if 0-indexed)
 #endif /* XV6_SYSCALL_H */

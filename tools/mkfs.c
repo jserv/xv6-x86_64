@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <stdlib.h>
+#include <string.h> // For memset, etc.
+#include <fcntl.h>  // For O_RDWR, O_CREAT, O_TRUNC
 #include <string.h>
 #include <fcntl.h>
 #include <assert.h>

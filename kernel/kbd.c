@@ -7,7 +7,7 @@ int
 kbdgetc(void)
 {
   static uint shift;
-  static uchar *charcode[4] = {
+  static uchar *charcode[4] = { // Already explicitly 4 here due to initializer list, but being explicit is fine
     normalmap, shiftmap, ctlmap, ctlmap
   };
   uint st, data, c;

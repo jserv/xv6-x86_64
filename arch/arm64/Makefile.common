@@ -1,0 +1,37 @@
+# arch/arm64/Makefile.common
+# ARM64 common architecture-specific Makefile settings.
+
+ARCH_CFLAGS = -march=armv8-a -mtune=cortex-a53 -mstrict-align
+# -DAARCH64 is added in the main Makefile based on ARCH=arm64
+
+ARCH_ASFLAGS = # No specific flags here yet, GCC driver handles most
+
+ARCH_LDFLAGS = -march=armv8-a -nostdlib -T kernel/kernelarm.ld
+
+# ARM64 Toolchain override
+CC = aarch64-linux-gnu-gcc
+AS = aarch64-linux-gnu-gcc # Use gcc as assembler driver
+LD = aarch64-linux-gnu-ld
+OBJCOPY = aarch64-linux-gnu-objcopy
+OBJDUMP = aarch64-linux-gnu-objdump
+
+# BITS for ARM64
+BITS := 64
+XOBJS := # No extra arch-specific objects like vm64.o for ARM64 yet
+
+# Define architecture-specific kernel objects that are not common
+# These are simple names, paths will be handled by KOBJ_DIR and rules
+# The .o suffix is added when OBJS is prefixed with KOBJ_DIR in the main Makefile
+OBJS_ARCH_SPECIFIC_KERNEL := \
+	main_arm64.o \
+	uart_arm64.o \
+	bootarm.o \
+	swtch_arm64.o \
+	trapasm_arm64.o \
+	trap_x86.o # Placeholder, will need trap_arm64.o
+	# vm_arm64.o (if vm.c is not common and needs an arm64 variant)
+	# timer_arm64.o etc.
+
+# Override QEMU for ARM64
+QEMU_CMD = $(QEMU_ARM64) # QEMU_ARM64 is defined in main Makefile
+QEMU_OPTS = -machine virt -cpu cortex-a53 -kernel $(OUT)/kernelarm.elf -m 128M -nographic -serial stdio

@@ -1,6 +1,10 @@
 #ifndef XV6_DEFS_H
 #define XV6_DEFS_H
 
+#include "types.h"   // Included for uintp, size_t etc.
+#include "param.h"   // For NDEV, NPROC etc.
+#include "hal/hal.h" // For struct hal_ops and extern struct hal_ops *hal;
+
 struct buf;
 struct context;
 struct file;
@@ -32,9 +36,9 @@ struct file*    filealloc(void);
 void            fileclose(struct file*);
 struct file*    filedup(struct file*);
 void            fileinit(void);
-int             fileread(struct file*, char*, int n);
+int             fileread(struct file*, char*, size_t n);
 int             filestat(struct file*, struct stat*);
-int             filewrite(struct file*, char*, int n);
+int             filewrite(struct file*, char*, size_t n);
 
 // fs.c
 void            readsb(int dev, struct superblock *sb);
@@ -107,9 +111,9 @@ void            picinit(void);
 
 // pipe.c
 int             pipealloc(struct file**, struct file**);
-void            pipeclose(struct pipe*, int);
-int             piperead(struct pipe*, char*, int);
-int             pipewrite(struct pipe*, char*, int);
+void            pipeclose(struct pipe*, int); // int for writable flag is okay, or char
+int             piperead(struct pipe*, char*, size_t);
+int             pipewrite(struct pipe*, char*, size_t);
 
 //PAGEBREAK: 16
 // proc.c
@@ -142,17 +146,18 @@ void            pushcli(void);
 void            popcli(void);
 
 // string.c
-int             memcmp(const void*, const void*, uint);
-void*           memmove(void*, const void*, uint);
-void*           memset(void*, int, uint);
-char*           safestrcpy(char*, const char*, int);
-int             strlen(const char*);
-int             strncmp(const char*, const char*, uint);
-char*           strncpy(char*, const char*, int);
+int             memcmp(const void*, const void*, size_t);
+void*           memmove(void*, const void*, size_t);
+void*           memset(void*, int, size_t);
+char*           safestrcpy(char*, const char*, size_t);
+int             strlen(const char*); // strlen traditionally returns size_t, but xv6 uses int. uint in user.h.
+                                     // For kernel's defs.h, int is used. Let's leave for now.
+int             strncmp(const void*, const void*, size_t);
+char*           strncpy(char*, const char*, size_t);
 
 // syscall.c
 int             argint(int, int*);
-int             argptr(int, char**, int);
+int             argptr(int, char**, size_t);
 int             argstr(int, char**);
 int             arguintp(int, uintp*);
 int             fetchuintp(uintp, uintp*);
@@ -184,7 +189,7 @@ int             allocuvm(pde_t*, uint, uint);
 int             deallocuvm(pde_t*, uintp, uintp);
 void            freevm(pde_t*);
 void            inituvm(pde_t*, char*, uint);
-int             loaduvm(pde_t*, char*, struct inode*, uint, uint);
+int             loaduvm(pde_t*, char*, struct inode*, uintp, uintp); // Changed uint offset, uint sz to uintp
 pde_t*          copyuvm(pde_t*, uint);
 void            switchuvm(struct proc*);
 void            switchkvm(void);
@@ -193,4 +198,13 @@ void            clearpteu(pde_t *pgdir, char *uva);
 
 // number of elements in fixed-size array
 #define NELEM(x) (sizeof(x)/sizeof((x)[0]))
+
+// Include architecture-specific inline functions and definitions
+#ifdef AARCH64
+#include "arm64/arm64_specific.h" // Path relative to kernel include path (-Ikernel)
+#else // Assuming x86 (either 32 or 64 bit)
+#include "x86_64/x86_specific.h" // Path relative to kernel include path (-Ikernel)
+                                 // For x86_32, this might need to be x86_32/x86_specific.h if different
+#endif
+
 #endif /* XV6_DEFS_H */

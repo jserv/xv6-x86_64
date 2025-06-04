@@ -1,0 +1,44 @@
+# arch/x86_64/Makefile.common
+# x86_64 architecture-specific Makefile settings.
+
+# Toolchain defaults to top-level CC, AS, LD with CROSS_COMPILE from main Makefile.
+
+ARCH_CFLAGS :=
+ARCH_ASFLAGS :=
+ARCH_LDFLAGS :=
+XOBJS := # Initialize XOBJS
+
+# This file is included when ARCH is x86_64, so settings are for 64-bit x86
+BITS := 64
+ARCH_CFLAGS += -m64 -DX64 -mcmodel=kernel -mtls-direct-seg-refs -mno-red-zone
+ARCH_ASFLAGS += -m64
+ARCH_LDFLAGS += -m elf_x86_64
+
+ARCH_CFLAGS += -fno-pie
+ARCH_ASFLAGS += -Wa,-divide # x86 specific assembler flag
+ARCH_LDFLAGS += -z nodefaultlib # Common for xv6 x86
+
+XOBJS += vm64_x86.o
+
+# Define architecture-specific kernel objects that are not common
+OBJS_ARCH_SPECIFIC_KERNEL := \
+	main.o \
+	uart_x86.o \
+	console.o \
+	cpuid.o \
+	ide.o \
+	ioapic.o \
+	kbd.o \
+	lapic.o \
+	mp.o \
+	acpi.o \
+	picirq.o \
+	swtch$(BITS).o \
+	timer_x86.o \
+	trap_x86.o \
+	trapasm$(BITS).o \
+	vectors.o \
+	entry$(BITS).o \
+	syscall_x86.o \
+	hal_x86.o \
+	$(XOBJS)

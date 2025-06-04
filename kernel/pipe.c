@@ -75,9 +75,9 @@ pipeclose(struct pipe *p, int writable)
 
 //PAGEBREAK: 40
 int
-pipewrite(struct pipe *p, char *addr, int n)
+pipewrite(struct pipe *p, char *addr, size_t n)
 {
-  int i;
+  size_t i; // Changed i to size_t
 
   acquire(&p->lock);
   for(i = 0; i < n; i++){
@@ -93,13 +93,14 @@ pipewrite(struct pipe *p, char *addr, int n)
   }
   wakeup(&p->nread);  //DOC: pipewrite-wakeup1
   release(&p->lock);
-  return n;
+  return n; // Returns n (size_t), but function is int. This might need further thought if n can exceed int max.
+            // For now, matching signature change. Actual return value handling is a deeper issue.
 }
 
 int
-piperead(struct pipe *p, char *addr, int n)
+piperead(struct pipe *p, char *addr, size_t n)
 {
-  int i;
+  size_t i; // Changed i to size_t
 
   acquire(&p->lock);
   while(p->nread == p->nwrite && p->writeopen){  //DOC: pipe-empty
@@ -116,5 +117,5 @@ piperead(struct pipe *p, char *addr, int n)
   }
   wakeup(&p->nwrite);  //DOC: piperead-wakeup
   release(&p->lock);
-  return i;
+  return i; // Returns i (size_t), but function is int. This might need further thought.
 }
