@@ -8,9 +8,11 @@ ifneq ("$(X64)","")
 BITS = 64
 XOBJS = vm64.o
 XFLAGS = -m64 -DX64 -mcmodel=kernel -mtls-direct-seg-refs -mno-red-zone
+UFLAGS = -mcmodel=small
 LDFLAGS = -m elf_x86_64 -z nodefaultlib
 else
 XFLAGS = -m32
+UFLAGS =
 LDFLAGS = -m elf_i386 -z nodefaultlib
 endif
 
@@ -115,7 +117,9 @@ UOBJ_DIR = .uobj
 # userspace object files
 
 # FIXME: -O1 and -O2 result in larger user programs, which can not fit mkfs
-CFLAGS_user = $(filter-out -O1 -O2,$(CFLAGS)) -Os
+# User programs use the small code model (zero-extended 32-bit addresses);
+# the kernel keeps -mcmodel=kernel via XFLAGS.
+CFLAGS_user = $(filter-out -O1 -O2 -mcmodel=kernel,$(CFLAGS)) $(UFLAGS) -Os
 
 $(UOBJ_DIR)/%.o: user/%.c
 	@mkdir -p $(UOBJ_DIR)
@@ -245,6 +249,7 @@ $(FS_DIR)/README: README
 
 fs.img: $(OUT)/mkfs $(FS_DIR)/README $(UPROGS)
 	$(OUT)/mkfs $@ $(filter-out $(OUT)/mkfs,$^)
+
 
 -include */*.d
 
