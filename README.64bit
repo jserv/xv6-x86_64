@@ -94,5 +94,9 @@ IMPLEMENTATION NOTES
    * use the top entry of the 4th level table to point to a shared
      (among all processes) 3rd level table which handles the kernel
      memory mapping (which is the same everywhere)
-   * userland will have 4GB - 8KB address space
+   * userland address space: the 2nd-level page table only maps the
+     first 1GB window (pdpt[0]); usable user addresses are bounded by
+     USER_VA_LIMIT = 0x3FA00000 (509 * 2MB, about 1018 MiB), with
+     PD[510..511] reserved as page-table backpointers.  Full 4GB user
+     space (multiple PDs) is future work.
 
