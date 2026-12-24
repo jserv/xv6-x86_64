@@ -22,9 +22,9 @@ struct superblock {
   uint nlog;         // Number of log blocks
 };
 
-#define NDIRECT 10
+#define NDIRECT 9
 #define NINDIRECT (BSIZE / sizeof(uint))
-#define MAXFILE (NDIRECT + NINDIRECT)
+#define MAXFILE (NDIRECT + NINDIRECT + NINDIRECT*NINDIRECT) // direct + single + double indirect
 
 // On-disk inode structure
 struct dinode {
@@ -36,7 +36,7 @@ struct dinode {
   short groupid;        // The ID of the group who owns the file.
   uint mode;           // The files mode e.g. 0700
   uint size;            // Size of file (bytes)
-  uint addrs[NDIRECT+1];   // Data block addresses
+  uint addrs[NDIRECT+2];   // Data block addresses (direct, single, double indirect)
 };
 
 // Inodes per block.

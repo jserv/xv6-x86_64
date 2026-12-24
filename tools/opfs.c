@@ -135,6 +135,21 @@ int do_info(img_t img, int argc, char *argv[]) {
                  i++, bcount++)
                 printf(" %d", iblock[i]);
         }
+        uint daddr = ip->addrs[NDIRECT+1];
+        if (daddr != 0) {
+            bcount++;
+            printf(" %d", daddr);
+            uint *dblock = (uint *)img[daddr];
+            for (int i = 0; i < BSIZE / sizeof(uint) && dblock[i] != 0;
+                 i++) {
+                bcount++;
+                printf(" %d", dblock[i]);
+                uint *iblock = (uint *)img[dblock[i]];
+                for (int j = 0; j < BSIZE / sizeof(uint) && iblock[j] != 0;
+                     j++, bcount++)
+                    printf(" %d", iblock[j]);
+            }
+        }
         printf("\n");
         printf("# of data blocks: %d\n", bcount);
     }
