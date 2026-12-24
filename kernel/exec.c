@@ -44,9 +44,16 @@ exec(char *path, char **argv)
       continue;
     if(ph.memsz < ph.filesz)
       goto bad;
+    if(ph.vaddr + ph.memsz < ph.vaddr)
+      goto bad;
     if((sz = allocuvm(pgdir, sz, ph.vaddr + ph.memsz)) == 0)
       goto bad;
-    if(loaduvm(pgdir, (char*)ph.vaddr, ip, ph.off, ph.filesz) < 0)
+#if X64
+    // Disk file offsets are 32-bit; reject segments beyond that range.
+    if(ph.off > 0xffffffffULL)
+      goto bad;
+#endif
+    if(loaduvm(pgdir, (char*)ph.vaddr, ip, (uint)ph.off, ph.filesz) < 0)
       goto bad;
   }
   iunlockput(ip);

@@ -186,7 +186,7 @@ switchuvm(struct proc *p)
 // Load the initcode into address 0 of pgdir.
 // sz must be less than a page.
 void
-inituvm(pde_t *pgdir, char *init, uint sz)
+inituvm(pde_t *pgdir, char *init, uintp sz)
 {
   char *mem;
   
@@ -201,9 +201,9 @@ inituvm(pde_t *pgdir, char *init, uint sz)
 // Load a program segment into pgdir.  addr must be page-aligned
 // and the pages from addr to addr+sz must already be mapped.
 int
-loaduvm(pde_t *pgdir, char *addr, struct inode *ip, uint offset, uint sz)
+loaduvm(pde_t *pgdir, char *addr, struct inode *ip, uint offset, uintp sz)
 {
-  uint i, pa, n;
+  uintp i, pa, n;
   pte_t *pte;
 
   if((uintp) addr % PGSIZE != 0)
@@ -216,7 +216,9 @@ loaduvm(pde_t *pgdir, char *addr, struct inode *ip, uint offset, uint sz)
       n = sz - i;
     else
       n = PGSIZE;
-    if(readi(ip, p2v(pa), offset+i, n) != n)
+    // readi() uses 32-bit disk offsets/lengths; user segments are bounded
+    // by USER_VA_LIMIT so offset+i stays well under 4GB.
+    if(readi(ip, p2v(pa), (uint)(offset + i), (uint)n) != n)
       return -1;
   }
   return 0;
@@ -224,13 +226,16 @@ loaduvm(pde_t *pgdir, char *addr, struct inode *ip, uint offset, uint sz)
 
 // Allocate page tables and physical memory to grow process from oldsz to
 // newsz, which need not be page aligned.  Returns new size or 0 on error.
-int
-allocuvm(pde_t *pgdir, uint oldsz, uint newsz)
+uintp
+allocuvm(pde_t *pgdir, uintp oldsz, uintp newsz)
 {
   char *mem;
   uintp a;
 
-#if !defined(X64)
+#if X64
+  if(newsz > USER_VA_LIMIT)
+    return 0;
+#else
   if(newsz >= KERNBASE)
     return 0;
 #endif
@@ -255,7 +260,7 @@ allocuvm(pde_t *pgdir, uint oldsz, uint newsz)
 // newsz.  oldsz and newsz need not be page-aligned, nor does newsz
 // need to be less than oldsz.  oldsz can be larger than the actual
 // process size.  Returns the new process size.
-int
+uintp
 deallocuvm(pde_t *pgdir, uintp oldsz, uintp newsz)
 {
   pte_t *pte;
@@ -289,7 +294,7 @@ freevm(pde_t *pgdir)
   uint i;
   if(pgdir == 0)
     panic("freevm: no pgdir");
-  deallocuvm(pgdir, 0x3fa00000, 0);
+  deallocuvm(pgdir, USER_VA_LIMIT, 0);
   for(i = 0; i < NPDENTRIES-2; i++){
     if(pgdir[i] & PTE_P){
       char * v = p2v(PTE_ADDR(pgdir[i]));
@@ -315,7 +320,7 @@ clearpteu(pde_t *pgdir, char *uva)
 // Given a parent process's page table, create a copy
 // of it for a child.
 pde_t*
-copyuvm(pde_t *pgdir, uint sz)
+copyuvm(pde_t *pgdir, uintp sz)
 {
   pde_t *d;
   pte_t *pte;
@@ -363,14 +368,14 @@ uva2ka(pde_t *pgdir, char *uva)
 // Most useful when pgdir is not the current page table.
 // uva2ka ensures this only works for PTE_U pages.
 int
-copyout(pde_t *pgdir, uint va, void *p, uint len)
+copyout(pde_t *pgdir, uintp va, void *p, uintp len)
 {
   char *buf, *pa0;
   uintp n, va0;
 
   buf = (char*)p;
   while(len > 0){
-    va0 = (uint)PGROUNDDOWN(va);
+    va0 = PGROUNDDOWN(va);
     pa0 = uva2ka(pgdir, (char*)va0);
     if(pa0 == 0)
       return -1;
