@@ -109,14 +109,14 @@ userinit(void)
 int
 growproc(int n)
 {
-  uint sz;
+  uintp sz;
   
   sz = proc->sz;
   if(n > 0){
-    if((sz = allocuvm(proc->pgdir, sz, sz + n)) == 0)
+    if(sz + (uintp)n < sz || (sz = allocuvm(proc->pgdir, sz, sz + (uintp)n)) == 0)
       return -1;
   } else if(n < 0){
-    if((sz = deallocuvm(proc->pgdir, sz, sz + n)) == 0)
+    if((sz = deallocuvm(proc->pgdir, sz, sz + (uintp)n)) == 0)
       return -1;
   }
   proc->sz = sz;

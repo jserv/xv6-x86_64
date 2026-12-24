@@ -45,10 +45,10 @@ sys_getpid(void)
 uintp
 sys_sbrk(void)
 {
+  int n;
   uintp addr;
-  uintp n;
 
-  if(arguintp(0, &n) < 0)
+  if(argint(0, &n) < 0)
     return -1;
   addr = proc->sz;
   if(growproc(n) < 0)
