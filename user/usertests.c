@@ -1551,6 +1551,36 @@ sbrktest(void)
 }
 
 void
+ioporttest(void)
+{
+  int pid, fd;
+  uchar c;
+
+  printf(stdout, "ioport test\n");
+  unlink("ioport_ok");
+  if((pid = fork()) == 0){
+    asm volatile("inb $0x80, %0" : "=a" (c));
+    (void)c;
+    // getting here means user mode was allowed to do I/O
+    fd = open("ioport_ok", O_CREATE|O_WRONLY);
+    if(fd >= 0)
+      close(fd);
+    exit();
+  }
+  if(pid < 0){
+    printf(stdout, "ioport test fork failed\n");
+    exit();
+  }
+  wait();
+  if(open("ioport_ok", 0) >= 0){
+    printf(stdout, "ioport test failed: port 0x80 accessible\n");
+    exit();
+  }
+  unlink("ioport_ok");
+  printf(stdout, "ioport test ok\n");
+}
+
+void
 validateint(int *p)
 {
 #ifndef X64
@@ -1732,6 +1762,7 @@ main(int argc, char *argv[])
   bsstest();
   sbrktest();
   validatetest();
+  ioporttest();
 
   opentest();
   writetest();

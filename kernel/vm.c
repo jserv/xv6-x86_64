@@ -172,6 +172,9 @@ switchuvm(struct proc *p)
   cpu->gdt[SEG_TSS].s = 0;
   cpu->ts.ss0 = SEG_KDATA << 3;
   cpu->ts.esp0 = (uintp)proc->kstack + KSTACKSIZE;
+  // Setting IOPL=0 in eflags and iomb beyond the tss limit means
+  // the x86 will not let user code do I/O.
+  cpu->ts.iomb = (ushort) 0xFFFF;
   ltr(SEG_TSS << 3);
   if(p->pgdir == 0)
     panic("switchuvm: no pgdir");

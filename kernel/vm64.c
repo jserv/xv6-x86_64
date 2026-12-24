@@ -89,7 +89,9 @@ seginit(void)
 
   gdt = (uint64*) local;
   tss = (uint*) (((char*) local) + 1024);
-  tss[16] = 0x00680000; // IO Map Base = End of TSS
+  // I/O map base is at TSS offset 0x66 (byte 102 = tss[25..25]); point it
+  // past the TSS limit so user-mode in/out instructions always fault.
+  tss[25] = 0x00680000;
 
   // point FS smack in the middle of our local storage page
   wrmsr(0xC0000100, ((uint64) local) + (PGSIZE / 2));
