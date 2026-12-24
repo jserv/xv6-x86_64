@@ -72,8 +72,8 @@ trap(struct trapframe *tf)
     break;
   case T_IRQ0 + 7:
   case T_IRQ0 + IRQ_SPURIOUS:
-    cprintf("cpu%d: spurious interrupt at %x:%x\n",
-            cpu->id, tf->cs, tf->eip);
+    cprintf("cpu%d: spurious interrupt at %p:%p\n",
+            cpu->id, (uintp)tf->cs, (uintp)tf->eip);
     lapiceoi();
     break;
    
@@ -81,15 +81,15 @@ trap(struct trapframe *tf)
   default:
     if(proc == 0 || (tf->cs&3) == 0){
       // In kernel, it must be our mistake.
-      cprintf("unexpected trap %d from cpu %d eip %x (cr2=0x%x)\n",
-              tf->trapno, cpu->id, tf->eip, rcr2());
+      cprintf("unexpected trap %d from cpu %d eip %p (cr2=%p)\n",
+              (int)tf->trapno, cpu->id, (uintp)tf->eip, (uintp)rcr2());
       panic("trap");
     }
     // In user space, assume process misbehaved.
     cprintf("pid %d %s: trap %d err %d on cpu %d "
-            "eip 0x%x addr 0x%x--kill proc\n",
-            proc->pid, proc->name, tf->trapno, tf->err, cpu->id, tf->eip, 
-            rcr2());
+            "eip %p addr %p--kill proc\n",
+            proc->pid, proc->name, (int)tf->trapno, (int)tf->err, cpu->id,
+            (uintp)tf->eip, (uintp)rcr2());
     proc->killed = 1;
   }
 

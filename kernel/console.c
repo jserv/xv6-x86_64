@@ -60,6 +60,8 @@ printint(int xx, int base, int sign)
 //PAGEBREAK: 50
 
 // Print to the console. only understands %d, %x, %p, %s.
+// %d/%x fetch an int (32-bit); %p fetches a uintp and prints the
+// full pointer-sized value (64-bit hex on x86-64).
 void
 cprintf(char *fmt, ...)
 {

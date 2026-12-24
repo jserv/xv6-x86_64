@@ -113,8 +113,8 @@ cpunum(void)
   if(readeflags()&FL_IF){
     static int n;
     if(n++ == 0)
-      cprintf("cpu called from %x with interrupts enabled\n",
-        __builtin_return_address(0));
+      cprintf("cpu called from %p with interrupts enabled\n",
+        (uintp)__builtin_return_address(0));
   }
 
   if(!lapic)
