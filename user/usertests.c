@@ -8,6 +8,10 @@
 #include "traps.h"
 #include "memlayout.h"
 
+// MAXFILE is far larger than the disk; write enough blocks to exercise
+// the double indirect block but stay well within the free space.
+#define BIGFILEBLOCKS 300
+
 char buf[8192];
 char name[3];
 char *echoargv[] = { "echo", "ALL", "TESTS", "PASSED", 0 };
@@ -197,7 +201,7 @@ writetest1(void)
     exit();
   }
 
-  for(i = 0; i < MAXFILE; i++){
+  for(i = 0; i < BIGFILEBLOCKS; i++){
     ((int*)buf)[0] = i;
     if(write(fd, buf, 512) != 512){
       printf(stdout, "error: write big file failed\n", i);
@@ -217,7 +221,7 @@ writetest1(void)
   for(;;){
     i = read(fd, buf, 512);
     if(i == 0){
-      if(n == MAXFILE - 1){
+      if(n == BIGFILEBLOCKS - 1){
         printf(stdout, "read only %d blocks from big", n);
         exit();
       }

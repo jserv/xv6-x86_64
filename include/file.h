@@ -24,7 +24,7 @@ struct inode {
   short groupid;      // The ID of the group who owns the file.
   uint mode;         // The files mode e.g. 0700
   uint size;
-  uint addrs[NDIRECT+1];
+  uint addrs[NDIRECT+2];
 };
 #define I_BUSY 0x1
 #define I_VALID 0x2

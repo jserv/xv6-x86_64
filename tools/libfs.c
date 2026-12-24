@@ -68,7 +68,7 @@
  * +-----------------+  \
  * |    addrs[0]     |  |
  * +-----------------+  |
- * |       :         |   > direct data block addresses (NDIRECT=12) [uint]
+ * |       :         |   > direct data block addresses (NDIRECT=9) [uint]
  * +-----------------+  |
  * | addrs[NDIRECT-1]|  |
  * +-----------------+  /
@@ -285,19 +285,35 @@ uint bmap(img_t img, inode_t ip, uint n)
     }
     else {
         uint k = n - NDIRECT;
-        if (k >= NINDIRECT) {
+        if (k < NINDIRECT) {
+            uint iaddr = ip->addrs[NDIRECT];
+            if (iaddr == 0) {
+                iaddr = balloc(img);
+                ip->addrs[NDIRECT] = iaddr;
+            }
+            uint *iblock = (uint *)img[iaddr];
+            if (iblock[k] == 0)
+                iblock[k] = balloc(img);
+            return iblock[k];
+        }
+
+        k -= NINDIRECT;
+        if (k >= NINDIRECT * NINDIRECT) {
             derror("bmap: %u: invalid index number\n", n);
             return 0;
         }
-        uint iaddr = ip->addrs[NDIRECT];
-        if (iaddr == 0) {
-            iaddr = balloc(img);
-            ip->addrs[NDIRECT] = iaddr;
+        uint daddr = ip->addrs[NDIRECT+1];
+        if (daddr == 0) {
+            daddr = balloc(img);
+            ip->addrs[NDIRECT+1] = daddr;
         }
-        uint *iblock = (uint *)img[iaddr];
-        if (iblock[k] == 0)
-            iblock[k] = balloc(img);
-        return iblock[k];
+        uint *dblock = (uint *)img[daddr];
+        if (dblock[k / NINDIRECT] == 0)
+            dblock[k / NINDIRECT] = balloc(img);
+        uint *iblock = (uint *)img[dblock[k / NINDIRECT]];
+        if (iblock[k % NINDIRECT] == 0)
+            iblock[k % NINDIRECT] = balloc(img);
+        return iblock[k % NINDIRECT];
     }
 }
 
@@ -371,15 +387,44 @@ int itruncate(img_t img, inode_t ip, uint size)
             uint iaddr = ip->addrs[NDIRECT];
             assert(iaddr != 0);
             uint *iblock = (uint *)img[iaddr];
-            int ni = max(n - NDIRECT, 0);  // # of used indirect blocks
-            int ki = max(k - NDIRECT, 0);  // # of indirect blocks to keep
-            for (uint i = ki; i < ni; i++) {
+            int ni = min(max(n - NDIRECT, 0), NINDIRECT);  // # of used indirect blocks
+            int ki = min(max(k - NDIRECT, 0), NINDIRECT);  // # of indirect blocks to keep
+            for (int i = ki; i < ni; i++) {
                 bfree(img, iblock[i]);
                 iblock[i] = 0;
             }
             if (ki == 0) {
                 bfree(img, iaddr);
                 ip->addrs[NDIRECT] = 0;
+            }
+        }
+
+        int ndd = min(max(n - NDIRECT - NINDIRECT, 0), NINDIRECT * NINDIRECT);
+        int kdd = min(max(k - NDIRECT - NINDIRECT, 0), NINDIRECT * NINDIRECT);
+        if (ndd > 0) {
+            uint daddr = ip->addrs[NDIRECT+1];
+            assert(daddr != 0);
+            uint *dblock = (uint *)img[daddr];
+            for (int s = 0; s < NINDIRECT; s++) {
+                int nu = min(max(ndd - s * NINDIRECT, 0), NINDIRECT);
+                int nk = min(max(kdd - s * NINDIRECT, 0), NINDIRECT);
+                if (nu == 0)
+                    continue;
+                uint iaddr = dblock[s];
+                assert(iaddr != 0);
+                uint *iblock = (uint *)img[iaddr];
+                for (int i = nk; i < nu; i++) {
+                    bfree(img, iblock[i]);
+                    iblock[i] = 0;
+                }
+                if (nk == 0) {
+                    bfree(img, iaddr);
+                    dblock[s] = 0;
+                }
+            }
+            if (kdd == 0) {
+                bfree(img, daddr);
+                ip->addrs[NDIRECT+1] = 0;
             }
         }
     }
