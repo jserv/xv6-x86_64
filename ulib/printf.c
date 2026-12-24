@@ -10,6 +10,16 @@ putc(int fd, char c)
   write(fd, &c, 1);
 }
 
+static char digits[] = "0123456789ABCDEF";
+
+static void
+printptr(int fd, uintp x)
+{
+  int i;
+  for(i = 0; i < (int)(sizeof(uintp) * 2); i++, x <<= 4)
+    putc(fd, digits[x >> (sizeof(uintp) * 8 - 4)]);
+}
+
 static void
 printint(int fd, int xx, int base, int sgn)
 {
@@ -58,8 +68,10 @@ printf(int fd, char *fmt, ...)
     } else if(state == '%'){
       if(c == 'd'){
         printint(fd, va_arg(ap, int), 10, 1);
-      } else if(c == 'x' || c == 'p'){
+      } else if(c == 'x'){
         printint(fd, va_arg(ap, int), 16, 0);
+      } else if(c == 'p'){
+        printptr(fd, va_arg(ap, uintp));
       } else if(c == 's'){
         s = va_arg(ap, char*);
         if(s == 0)

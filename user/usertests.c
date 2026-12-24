@@ -1431,7 +1431,7 @@ sbrktest(void)
   for(i = 0; i < 5000; i++){ 
     b = sbrk(1);
     if(b != a){
-      printf(stdout, "sbrk test failed %d %x %x\n", i, a, b);
+      printf(stdout, "sbrk test failed %d %p %p\n", i, (uintp)a, (uintp)b);
       exit();
     }
     *b = 1;
@@ -1467,13 +1467,13 @@ sbrktest(void)
   // can one de-allocate?
   a = sbrk(0);
   c = sbrk(-4096);
-  if(c == (char*)0xffffffff){
+  if(c == (char*)-1){
     printf(stdout, "sbrk could not deallocate\n");
     exit();
   }
   c = sbrk(0);
   if(c != a - 4096){
-    printf(stdout, "sbrk deallocation produced wrong address, a %x c %x\n", a, c);
+    printf(stdout, "sbrk deallocation produced wrong address, a %p c %p\n", (uintp)a, (uintp)c);
     exit();
   }
 
@@ -1481,7 +1481,7 @@ sbrktest(void)
   a = sbrk(0);
   c = sbrk(4096);
   if(c != a || sbrk(0) != a + 4096){
-    printf(stdout, "sbrk re-allocation failed, a %x c %x\n", a, c);
+    printf(stdout, "sbrk re-allocation failed, a %p c %p\n", (uintp)a, (uintp)c);
     exit();
   }
   if(*lastaddr == 99){
@@ -1493,7 +1493,7 @@ sbrktest(void)
   a = sbrk(0);
   c = sbrk(-(sbrk(0) - oldbrk));
   if(c != a){
-    printf(stdout, "sbrk downsize failed, a %x c %x\n", a, c);
+    printf(stdout, "sbrk downsize failed, a %p c %p\n", (uintp)a, (uintp)c);
     exit();
   }
   
@@ -1506,7 +1506,7 @@ sbrktest(void)
       exit();
     }
     if(pid == 0){
-      printf(stdout, "oops could read %x = %x\n", a, *a);
+      printf(stdout, "oops could read %p = %d\n", (uintp)a, (int)*a);
       kill(ppid);
       exit();
     }
@@ -1539,7 +1539,7 @@ sbrktest(void)
     kill(pids[i]);
     wait();
   }
-  if(c == (char*)0xffffffff){
+  if(c == (char*)-1){
     printf(stdout, "failed sbrk leaked memory\n");
     exit();
   }
@@ -1583,7 +1583,11 @@ ioporttest(void)
 void
 validateint(int *p)
 {
-#ifndef X64
+#if X64
+  // Arguments are passed in registers on x86-64, so exercise the kernel's
+  // user-pointer bounds checks via a syscall that validates a pointer.
+  chdir((char*)p);
+#else
   int res;
   asm("mov %%esp, %%ebx\n\t"
       "mov %3, %%esp\n\t"
