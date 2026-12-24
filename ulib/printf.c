@@ -23,7 +23,6 @@ printptr(int fd, uintp x)
 static void
 printint(int fd, int xx, int base, int sgn)
 {
-  static char digits[] = "0123456789ABCDEF";
   char buf[16];
   int i, neg;
   uint x;
